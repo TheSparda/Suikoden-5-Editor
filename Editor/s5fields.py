@@ -50,7 +50,8 @@ AFFINITY_GRADES = ["None", "E", "D", "C", "B", "A", "S"]
 #   Lance(27)@0x48AB56 = HP50/Atk80/Tec5/Mag5/Eva5/PDF50/MDF10/Spd5/Luk5 — exact match.
 # Field order (9 base stats then 9 growths, all u8): HP, Attack, Technique, Magic,
 # Evasion, PDF, MDF, Speed, Luck. Left column = starting stats (edit before new game);
-# right column = per-level growth. (This table was previously mislabeled "skills"; the
+# right column = growth (the average per-level gain; the game adds a random
+# -1, 0 or +1 per stat on each level up). (This table was previously mislabeled "skills"; the
 # old 0x49F0DC "stats" table is actually the ENEMIES table — hence its inflated numbers.)
 _CHAR_STATS = ["HP", "Attack", "Technique", "Magic", "Evasion", "PDF", "MDF", "Speed", "Luck"]
 def _char_stat_fields():
@@ -607,7 +608,7 @@ RANK_HELP = "Skill rank: 0 to 7. Higher is better; 7 is SS."
 
 # Per-section help, drawn from verified in-game labels.
 SECTION_HELP = {
-    "stats":      "Starting stats (HP, Attack, Technique, Magic, Evasion, PDF, MDF, Speed, Luck) plus each stat's per-level growth. Starting stats apply to a new game; growth affects level-ups.",
+    "stats":      "Starting stats (HP, Attack, Technique, Magic, Evasion, PDF, MDF, Speed, Luck) plus each stat's growth, which is the average gain per level: on a level up each stat gains its growth plus a random -1, 0 or +1, rolled per stat, and HP caps at 999. Starting stats apply to a new game, and editing growth does not change a character's current stats, only future level ups.",
     "weapon growth": "Attack power at sharpen levels 1-16 for this character's weapon record (the Weapon id in Starting equipment). Weapon records are shared: every character with the same Weapon id uses the same record, so an edit here changes all of them. A Weapon id of 0 means no weapon record.",
     "starting equipment": "For a new game: starting level (0 builds as level 1; most characters with 0 are given a scaled level by event scripts when they appear, so 0 is not the level they join at), Weapon id (the shared weapon record used for Weapon growth; 0 = none, max 81), and the armor equipped at start: Head / Body / Arm (gloves) / Feet, picked from the game's armor ids (0 = Nothing).",
     "starting items": "Up to four items or accessories a character starts holding. The choices are the set of items the game itself assigns; Nothing clears a slot.",

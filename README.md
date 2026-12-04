@@ -117,7 +117,8 @@ can be reverted individually (↺) or undone as a whole (Ctrl+Z / Ctrl+Y, 300 st
 Per character, indexed by the in-game roster:
 
 - **Stats and growths**: base HP, Attack, Technique, Magic, Evasion, PDF, MDF, Speed, Luck,
-  plus each stat's per-level growth.
+  plus each stat's growth. Growth is the average gain per level: on a level up each stat
+  gains its growth plus a random -1, 0 or +1, rolled per stat.
 - **Affinities**: elemental affinity grade (None, E, D, C, B, A, S) for all 14 elements
   (Sun, Fire, Lightning, Wind, Water, Earth, Star, Sound, Holy, Dark, Slash, Thrust, Punch,
   Shoot).

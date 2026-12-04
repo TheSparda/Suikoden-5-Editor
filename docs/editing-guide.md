@@ -137,13 +137,17 @@ Eighteen bytes per character: nine starting stats, then nine growth values.
 | Field | Width | Meaning |
 |---|---|---|
 | HP, Attack, Technique, Magic, Evasion, PDF, MDF, Speed, Luck | u8 each | The character's stats at **level 1, on a new game**. |
-| …the same nine again, as "Growth" | u8 each | How much that stat gains per level-up. |
+| …the same nine again, as "Growth" | u8 each | The average gain per level-up (not exact; see below). |
 
 PDF is physical defense, MDF is magic defense. Verified byte-for-byte against the game's own
 stat data (Dinn and Lance match exactly).
 
-Two things to watch:
+Three things to watch:
 
+- Growth is not exact: on each level up, a stat gains its growth value plus a random
+  -1, 0 or +1, rolled separately for every stat. A growth of 100 therefore gains 99, 100
+  or 101. Editing growth never changes a character's current stats, only future level
+  ups, and HP caps at 999.
 - These are u8, so **255 is the hard ceiling** on a starting stat and on a growth value. If
   you want a monster character, growth is the lever, not the starting stat.
 - Characters have **no Accuracy stat**. Enemies do. The two stat blocks are not the same

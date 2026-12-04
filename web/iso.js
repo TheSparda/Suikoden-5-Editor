@@ -1674,7 +1674,7 @@ VIEW_RENDER.balance = async (body) => {
     <div id="hmMsg" class="note"></div>
 
     <div class="subhd" style="margin:22px 0 4px">Character growth</div>
-    <p class="note">${noteFold(`Scale every character's <b>per-level growth</b> (what each stat gains on a level-up) by a
+    <p class="note">${noteFold(`Scale every character's <b>per-level growth</b> (the average each stat gains on a level-up) by a
       factor.`, `The multiplier above changes only starting stats; this one changes only growth.
       The baseline is remembered, so applying again does not compound. Applies to a new game.`)}</p>
     <div class="row">
