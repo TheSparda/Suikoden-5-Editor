@@ -67,6 +67,39 @@ def main():
     chk("iso_load region", json.loads(g["iso_load"]()).get("region") == "ntsc-u")
     mp = json.loads(g["iso_maps"]())
     chk("iso_maps ranks/elements/armor", "ranks" in mp and "elements" in mp and "head" in mp["armor"])
+
+    # ---- Item name corrections (issue #52): the save editor's (cat, id) names
+    # come from DROP_TABLE. Verified against the game: 9:13 is Eye Drops (JP
+    # name in the item record, and the game shows it as its own item), not a
+    # second Medicine; 5:33 is the Attack Ring and 5:45 the Defense Ring;
+    # 9:40 is Deluxe Full Course and 9:41 is an empty record (all zero bytes
+    # in the heal-price table), so it is named None like the empty category.
+    nm = json.loads(g["save_item_names"]())["items"]
+    chk("save name 9:13 is Eye Drops", nm.get("9:13") == "Eye Drops", str(nm.get("9:13")))
+    chk("save name 9:38 is Seafood Rice Bowl", nm.get("9:38") == "Seafood Rice Bowl")
+    chk("save name 9:40 is Deluxe Full Course", nm.get("9:40") == "Deluxe Full Course")
+    chk("save name 9:41 is the empty slot", nm.get("9:41") == "None")
+    chk("save name 5:33 is Attack Ring", nm.get("5:33") == "Attack Ring")
+    chk("save name 5:45 stays Defense Ring", nm.get("5:45") == "Defense Ring")
+    # The ISO-side lists must agree with the save editor's names, so an item
+    # is called the same thing on every screen.
+    heal = F.res_json("s5_healprice_names.json")
+    chk("heal price names match save names (cat 9)",
+        all(heal[i] == nm[f"9:{i + 1}"] for i in range(41)))
+    refen = F.res_json("s5_ref_english.json")
+    chk("reference names match save names (cat 9)",
+        all(refen["Healing Items"][i] == nm[f"9:{i + 1}"] for i in range(41)))
+    asn = F.res_json("s5_armor_stat_names.json")
+    gearsec = {"1": ("Gear: Head", "head"), "2": ("Gear: Body", "body"),
+               "3": ("Gear: Arm", "arm"), "4": ("Gear: Foot", "foot"),
+               "5": ("Accessories", "accessory")}
+    agree = all(nm.get(f"{cat}:{i}") == n and asn[sec][str(i - 1)] == n
+                for cat, (rkey, sec) in gearsec.items()
+                for i, n in enumerate(refen[rkey], 1))
+    chk("gear names agree across save, reference and gear lists", agree)
+    itn = F.res_json("s5_item_names.json")
+    chk("item detail names match save names (cat 9)",
+        all(itn[str(i)]["name"] == nm[f"9:{i + 1}"] for i in range(40)))
     chk("iso_char stats table", "stats" in json.loads(g["iso_char"](11))["tables"])
     chk("iso_setchar ok", json.loads(g["iso_setchar"](json.dumps({"id": 11}),
         json.dumps([{"table": "stats", "field": "HP", "value": 88}]))).get("ok") is True)

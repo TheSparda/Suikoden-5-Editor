@@ -715,7 +715,7 @@
 "Sacrificial Buddha",
 "Antitoxin",
 "Cough Drops",
-"?",
+"Eye Drops",
 "Smelling Salts",
 "Tomato Salad",
 "Potato Salad",
@@ -740,10 +740,10 @@
 "Tuna Rice Bowl",
 "Crab Rice Bowl",
 "Matsutake Rice",
-"Seadfood Rice Bowl",
+"Seafood Rice Bowl",
 "Full Course",
-"?",
-"Deluxe Full Course"
+"Deluxe Full Course",
+"None"
 ],
 "Gear: Head": [
 "Bandana",
