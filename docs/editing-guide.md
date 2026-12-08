@@ -433,15 +433,21 @@ equip requirements**, that clears all four at once and restores them exactly.
 A piece's **name** and its **description** (the in-game "what it does" line) are both real
 strings on the disc, and both are editable in English.
 
-They're fixed-length, so each is capped to the room the existing string actually has: its own
-bytes plus the run of padding after it. The padding counts, so a description you shorten can be
-lengthened again later. The cap is measured per record rather than assumed, because 15 of 219
-armor records hold real data immediately after their description.
+On a US disc the game displays the localized text bank, not the strings stored in the
+armor record itself, so the Gear tab shows the bank text and writes it there (the
+in-record strings are written too, for the versions that read them). The bank strings
+live in fixed slots, so each edit is capped to the room the existing string actually
+has: its own bytes plus the run of padding after it. The padding counts, so a text you
+shorten can be lengthened again later, and the cap is shown on the field before you
+type. A few pieces share one description slot with a stat twin (pieces that ship with
+identical text); for those, the shared in-game text is left alone, and the field keeps
+editing the in-record string. On PAL discs the bank layout is not mapped yet, so the
+fields edit the in-record strings exactly as before.
 
 The description is **not derived from the stats**. Adding a Counter % to a helmet works, but
 the line still describes the original piece until you rewrite it yourself. The editor's own
 English labels come from a curated list, so editing the disc string changes what the *game*
-shows, not what the editor calls the item.
+shows, not what the editor calls the item in its lists.
 
 One effect isn't a number anywhere: **element resist / attribute flavor** (a piece that grants
 Fire resistance as a property rather than as an element DEF value). Records that differ only by

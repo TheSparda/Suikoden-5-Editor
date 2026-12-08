@@ -1427,8 +1427,18 @@ def read_armor_item(iso, slot, i):
                "kind": "geartype" if (l == "Type" and slot != "accessory") else "num",
                "signed": s, "value": _rd_signed(iso, base + o, w, s)}
               for (l, o, w, s) in F.ARMOR_FIELDS]
-    return {"fields": fields, "name": name, "nameEn": en, "nameJp": jp,
-            "summary": summ, "summaryEn": F.armor_summary_en(summ), "off": base}
+    out = {"fields": fields, "name": name, "nameEn": en, "nameJp": jp,
+           "summary": summ, "summaryEn": F.armor_summary_en(summ), "off": base}
+    # The text the US game actually displays (issue #56); absent on PAL discs,
+    # whose text tables are not mapped yet.
+    gn = _gear_text_read(iso, slot, i, GEAR_TEXT_NAME)
+    if gn is not None:
+        out["gameName"] = gn
+        out["gameNameCap"] = gear_text_cap(iso, slot, i, GEAR_TEXT_NAME)
+        out["gameDesc"] = _gear_text_read(iso, slot, i, GEAR_TEXT_DESC)
+        out["gameDescCap"] = gear_text_cap(iso, slot, i, GEAR_TEXT_DESC)
+        out["gameDescShared"] = _gear_text_shared(iso, slot, i, GEAR_TEXT_DESC)
+    return out
 
 def list_armor(iso, slot):
     _, n = F.ARMOR_TABLES[slot]
@@ -1441,18 +1451,104 @@ def list_armor(iso, slot):
                     "effect": F.armor_summary_en(_armor_summary(iso, base))})
     return out
 
+# ---- Localized gear text (issue #56) -----------------------------------------
+# The US game does NOT display the name embedded in the armor record (at
+# record-0x1C, Japanese) or the record's Shift-JIS stat summary (record+0x08).
+# What the player sees comes from a localized text system: per slot, a table of
+# 0x28-byte entries (one per equip id, entry 0 = "nothing"), each holding 10
+# string pointers: name in EN/FR/IT/DE/ES, then description in EN/FR/IT/DE/ES.
+# The pointers target a packed string bank elsewhere in the ELF, so a name or
+# description edit only reaches the US game if it also writes the bank string
+# the EN pointer names. Writes are in place, capped at the string's own slot
+# (its bytes plus the NUL padding up to the next string), the same discipline
+# as armor_summary_cap. Two guards: a pointer shared with another piece (stat
+# clones ship with the same description text) is left alone, since rewriting
+# it would rewrite the other piece's text too; and text that is not Latin-1
+# encodable (for example the stored Japanese strings a revert puts back) never
+# touches the bank. PAL text tables are not mapped yet, so PAL discs keep the
+# previous in-record behaviour.
+GEAR_TEXT_TABLES_US = {                # slot -> (ISO offset of table, entries)
+    "head": (0x6361F0, 33), "body": (0x63B5E0, 72), "arm": (0x63EB90, 38),
+    "foot": (0x641310, 31), "accessory": (0x644420, 50)}
+GEAR_TEXT_VA_DELTA = 0x52700           # ISO file offset = string vaddr - delta
+GEAR_TEXT_NAME, GEAR_TEXT_DESC = 0, 5  # pointer indexes within an entry
+
+def _gear_text_ptr(iso, slot, i, which):
+    """ISO offset of the EN bank string for armor index i (entry i+1), or None
+    when this disc has no mapped text table (PAL) or the pointer is implausible."""
+    t = GEAR_TEXT_TABLES_US.get(slot)
+    if t is None or region_of(iso) != "ntsc-u": return None
+    base, count = t
+    if not (0 <= i + 1 < count): return None
+    va = iso.ru(base + (i + 1) * 0x28 + which * 4, 4)
+    off = va - GEAR_TEXT_VA_DELTA
+    return off if 0 < off < 0xA00000 else None
+
+def _gear_text_shared(iso, slot, i, which):
+    """True when another piece's entry points at the same bank string."""
+    mine = _gear_text_ptr(iso, slot, i, which)
+    if mine is None: return False
+    for s2, (base, count) in GEAR_TEXT_TABLES_US.items():
+        for e in range(count):
+            if s2 == slot and e == i + 1: continue
+            if iso.ru(base + e * 0x28 + which * 4, 4) - GEAR_TEXT_VA_DELTA == mine:
+                return True
+    return False
+
+def _gear_text_slot(iso, slot, i, which):
+    """(ISO offset, slot size in bytes) for the bank string: the string plus its
+    trailing NUL padding, bounded by the next string's first byte. (None, 0)
+    when unmapped."""
+    off = _gear_text_ptr(iso, slot, i, which)
+    if off is None: return None, 0
+    win = 0x100
+    cur = iso.rd(off, win)
+    e = cur.find(b"\x00")
+    k = win if e < 0 else e
+    while k < win and cur[k] == 0: k += 1
+    return off, k
+
+def gear_text_cap(iso, slot, i, which):
+    """Writable characters for the bank string: its slot size minus the
+    terminator, so a write always leaves the string NUL-terminated inside its
+    own slot. 0 when unmapped."""
+    _, k = _gear_text_slot(iso, slot, i, which)
+    return max(0, k - 1) if k else 0
+
+def _gear_text_read(iso, slot, i, which):
+    off = _gear_text_ptr(iso, slot, i, which)
+    if off is None: return None
+    b = iso.rd(off, 0x100); e = b.find(b"\x00")
+    return b[:e if e >= 0 else len(b)].decode("latin-1")
+
+def _gear_text_write(iso, slot, i, which, text):
+    """Write the EN bank string in place. Returns a status dict; the bank is
+    left untouched when the slot is unmapped (PAL), shared with another piece,
+    or the text is not Latin-1 encodable."""
+    off, k = _gear_text_slot(iso, slot, i, which)
+    if off is None: return {"status": "unmapped"}
+    if _gear_text_shared(iso, slot, i, which): return {"status": "shared"}
+    try: enc = str(text).encode("latin-1")
+    except (UnicodeEncodeError, UnicodeDecodeError): return {"status": "nonlatin"}
+    enc = enc[:max(0, k - 1)]
+    iso.wr(off, enc + b"\x00" * (k - len(enc)))
+    return {"status": "written", "cap": max(0, k - 1), "wrote": len(enc)}
+
 def write_armor_summary(iso, slot, i, text):
-    """Edit a gear piece's in-game description (the Shift-JIS summary at record+0x08).
-    The game has NO separate 'set bonus' description string (verified: no such text in the
-    ELF), so this per-piece line is the text a player actually reads for a set piece.
-    Capped to the EXISTING string's byte length — the nominal field is longer than the
-    string but runs into the stat block, so we never write past the current terminator."""
+    """Edit a gear piece's description: the Shift-JIS summary at record+0x08,
+    and (US discs) the localized bank description the game actually displays
+    (see the gear text note above). The record write is capped to the EXISTING
+    string's byte length: the nominal field is longer than the string but runs
+    into the stat block, so we never write past the current terminator."""
     base = armor_addr(slot, i) + F.ARMOR_SUMMARY_OFF
     cap = armor_summary_cap(iso, slot, i)
     if cap == 0: raise ValueError("this piece has no description slot to edit")
     enc = str(text).encode("cp932", "replace")[:cap]
     iso.wr(base, enc + b"\x00" * (cap - len(enc)))
-    return {"ok": True, "cap": cap, "wrote": len(enc)}
+    res = {"ok": True, "cap": cap, "wrote": len(enc)}
+    gt = _gear_text_write(iso, slot, i, GEAR_TEXT_DESC, text)
+    if gt["status"] != "unmapped": res["gameDesc"] = gt
+    return res
 
 def armor_name_cap(iso, slot, i):
     """Writable bytes for a gear piece's own (in-record) name at record−0x1C: the string
@@ -1468,14 +1564,18 @@ def armor_name_cap(iso, slot, i):
     return k
 
 def write_armor_name(iso, slot, i, text):
-    """Edit a gear piece's name as stored in the ISO (Shift-JIS, at record−0x1C).
-    NOTE the editor's English gear labels come from the curated s5_armor_stat_names.json,
-    so changing this updates the DISC's string, not that display label."""
+    """Edit a gear piece's name: the in-record name (Shift-JIS, at record-0x1C),
+    and (US discs) the localized bank name the game actually displays (see the
+    gear text note above). NOTE the editor's own English gear labels come from
+    the curated s5_armor_stat_names.json; this changes the DISC's strings."""
     cap = armor_name_cap(iso, slot, i)
     if cap == 0: raise ValueError("this piece has no name slot to edit")
     enc = str(text).encode("cp932", "replace")[:cap]
     iso.wr(armor_addr(slot, i) - 0x1C, enc + b"\x00" * (cap - len(enc)))
-    return {"ok": True, "cap": cap, "wrote": len(enc)}
+    res = {"ok": True, "cap": cap, "wrote": len(enc)}
+    gt = _gear_text_write(iso, slot, i, GEAR_TEXT_NAME, text)
+    if gt["status"] != "unmapped": res["gameName"] = gt
+    return res
 
 def armor_summary_cap(iso, slot, i):
     """Writable bytes for a piece's description: the existing string PLUS its trailing

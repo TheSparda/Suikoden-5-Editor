@@ -997,27 +997,42 @@ function renderGearItem(slot, id) {
   $("isoGname").innerHTML = r.summaryEn ? `<b>${esc(r.summaryEn)}</b>` : "";
   const nm = r.name || ("#" + id);
   const enName = r.nameEn || r.name || "";     // curated English label, never the JP string
+  // Issue #56: on US discs the game displays the localized text bank, not the
+  // in-record strings, so when the payload carries the bank text the fields
+  // show it and cap to its slot. A description shared with another piece keeps
+  // the in-record editing, since the shared bank text must not change.
+  // (PAL discs carry no bank text here: in-record strings, as before.)
+  const hasGame = r.gameName != null;
+  const nameVal = hasGame ? r.gameName : enName;
+  const nameCap = hasGame ? Math.min(r.nameCap || 0, r.gameNameCap || 0) : (r.nameCap || 0);
+  const nameRaw = hasGame ? r.gameName : (r.nameJp || "");
+  const descShared = hasGame && !!r.gameDescShared;
+  const descVal = (hasGame && !descShared) ? r.gameDesc : (r.summaryEn || "");
+  const descCap = (hasGame && !descShared) ? Math.min(r.descCap || 0, r.gameDescCap || 0) : (r.descCap || 0);
+  const descRaw = (hasGame && !descShared) ? r.gameDesc : (r.summary || "");
   let h = `<div class="subhd">In-game text</div><div class="grid" style="padding-top:6px">
-    <div class="fld"><label>Name <span class="pill">${r.nameCap||0}B</span></label><div class="in">
-      <input type="text" value="${esc(enName)}" ${r.nameCap?"":"disabled"}
-        maxlength="${r.nameCap||0}" data-cap="${r.nameCap||0}" oninput="updateCapNote(this)"
+    <div class="fld"><label>Name <span class="pill">${nameCap||0}B</span></label><div class="in">
+      <input type="text" value="${esc(nameVal)}" ${nameCap?"":"disabled"}
+        maxlength="${nameCap||0}" data-cap="${nameCap||0}" oninput="updateCapNote(this)"
         title="${esc(r.nameJp ? "currently stored on the disc: " + r.nameJp : "")}"
         data-key="gearname:${slot}:${id}" data-view="gearname" data-slot="${slot}" data-gid="${statId}"
-        data-orig="${esc(enName)}" data-raw="${esc(r.nameJp||"")}" data-kind="str"
+        data-orig="${esc(nameVal)}" data-raw="${esc(nameRaw)}" data-kind="str"
         data-lbl="${esc(nm)} · name" data-grp="Gear · ${slot}"
-        onchange="onIsoField(this)">${r.nameCap?REVERT_BTN:""}</div>
+        onchange="onIsoField(this)">${nameCap?REVERT_BTN:""}</div>
       <div class="fnote">edit in English · writes the disc's name string
-        · <span class="capnote">${(enName||"").length}/${r.nameCap||0}</span></div></div>
-    <div class="fld"><label>Description <span class="pill">${r.descCap||0}B</span></label><div class="in">
-      <input type="text" value="${esc(r.summaryEn||"")}" ${r.descCap?"":"disabled"}
-        maxlength="${r.descCap||0}" data-cap="${r.descCap||0}" oninput="updateCapNote(this)"
+        · <span class="capnote">${(nameVal||"").length}/${nameCap||0}</span></div></div>
+    <div class="fld"><label>Description <span class="pill">${descCap||0}B</span></label><div class="in">
+      <input type="text" value="${esc(descVal)}" ${descCap?"":"disabled"}
+        maxlength="${descCap||0}" data-cap="${descCap||0}" oninput="updateCapNote(this)"
         title="${esc(r.summary ? "currently stored on the disc: " + r.summary : "")}"
         data-key="setdesc:${slot}:${id}" data-view="setdesc" data-slot="${slot}" data-statid="${statId}"
-        data-orig="${esc(r.summaryEn||"")}" data-raw="${esc(r.summary||"")}" data-kind="str"
+        data-orig="${esc(descVal)}" data-raw="${esc(descRaw)}" data-kind="str"
         data-lbl="${esc(nm)} · description" data-grp="Gear · ${slot}"
-        onchange="onIsoField(this)">${r.descCap?REVERT_BTN:""}</div>
-      <div class="fnote">edit in English · writes the disc's description string
-        · <span class="capnote">${(r.summaryEn||"").length}/${r.descCap||0}</span></div></div>
+        onchange="onIsoField(this)">${descCap?REVERT_BTN:""}</div>
+      <div class="fnote">${descShared
+        ? "edit in English · this piece shares its in-game description with another piece, so the shared text stays as is"
+        : "edit in English · writes the disc's description string"}
+        · <span class="capnote">${(descVal||"").length}/${descCap||0}</span></div></div>
     </div><div class="subhd">Stats</div>`;
   h += `<div class="grid" style="padding-top:6px">` + r.fields.map(f =>
     renderField(f, { view: "gear", ident: JSON.stringify({ slot, id: statId }), key: `gear:${slot}:${id}:${f.label}`,
