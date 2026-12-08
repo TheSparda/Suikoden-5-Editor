@@ -496,6 +496,28 @@ def main():
     chk("Buddha is in the starting-items catalog", held.get("5129416") == "Sacrificial Buddha",
         str(held.get("5129416")))
     chk("Jizo catalog pointer unchanged", held.get("5133800") == "Sacrificial Jizo")
+
+    # ---- Starting Items catalog completeness (issue #54): the catalog used
+    # to offer only the items that appear in stock loadouts, under names
+    # translated separately from the rest of the editor (Mantle for Cape,
+    # Chanchanyaki for Grilled Salmon), so most items could not be found by
+    # the name every other screen uses. It now covers every entry of the
+    # five name-pointer tables the roster builder resolves (func_002CE6C0:
+    # categories 5, 9, 10, 11, 18), named exactly as the save editor names
+    # them (nm above is save_item_names, built from the same drop table).
+    chk("starting-items catalog covers all 115 items plus Nothing",
+        len(held) == 116, str(len(held)))
+    chk("starting-items names are unique", len(set(held.values())) == 116)
+    chk("starting-items names match the save editor names",
+        set(held.values()) == {nm[f"{c}:{i}"] for c, cnt in
+                               ((5, 49), (9, 40), (10, 12), (11, 2), (18, 12))
+                               for i in range(1, cnt + 1)} | {"Nothing"})
+    chk("Cape is in the starting-items catalog", "Cape" in held.values())
+    chk("Kindness Rain S is in the starting-items catalog",
+        "Kindness Rain S" in held.values())
+    pal_held = F.res_json("s5_held_items_pal.json")["map"]
+    chk("PAL starting-items catalog covers the same 115 items",
+        len(pal_held) == 116 and set(pal_held.values()) == set(held.values()))
     real_iso = os.environ.get("S5_ISO") or os.path.join(WEB, "..", "ISO", "suikoden5-us.iso")
     if os.path.exists(real_iso):
         with open(real_iso, "rb") as fh:
@@ -514,12 +536,40 @@ def main():
             nm8.decode("shift_jis"))
     else:
         print("SKIP Buddha pointer checks: no real ISO")
+    if os.path.exists(real_iso):
+        # Every item in the five resolver tables must be offered in the
+        # catalog, and every catalog pointer must resolve (by its JP name
+        # string, which is how the builder matches it) to a table item.
+        tables54 = {5: (0x4E4380, 49), 9: (0x4E46B0, 40), 10: (0x4E4870, 12),
+                    11: (0x4E48D0, 2), 18: (0x4E4980, 12)}
+        with open(real_iso, "rb") as fh:
+            def word54(va):
+                fh.seek(va - 0x52700)
+                return int.from_bytes(fh.read(4), "little")
+            def jp54(ptr):
+                fh.seek(ptr - 0x52700)
+                return fh.read(48).split(b"\x00")[0].decode("shift_jis")
+            table_jp = {jp54(word54(base + i * 4))
+                        for base, cnt in tables54.values()
+                        for i in range(1, cnt + 1)}
+            held_jp = {jp54(int(p)) for p in held}
+        chk("every resolver-table item is in the catalog",
+            table_jp <= held_jp, f"{len(table_jp)} table items")
+        chk("every catalog pointer resolves to a table item",
+            held_jp <= table_jp | {""})
     # and the value round-trips through the real write path on the slice
     chk("iso_setchar starting item ok", json.loads(g["iso_setchar"](json.dumps({"id": 11}),
         json.dumps([{"table": "starting items", "field": "Item 1", "value": 5129416}]))).get("ok") is True)
     it1 = next(f["value"] for f in json.loads(g["iso_char"](11))["tables"]["starting items"]
                if f["label"] == "Item 1")
     chk("Buddha pointer persisted", it1 == 5129416, str(it1))
+    # a catalog entry added for issue #54 (Leather Cape was not in any stock
+    # loadout) writes through the same path
+    chk("iso_setchar new catalog item ok", json.loads(g["iso_setchar"](json.dumps({"id": 11}),
+        json.dumps([{"table": "starting items", "field": "Item 2", "value": 5128096}]))).get("ok") is True)
+    it2 = next(f["value"] for f in json.loads(g["iso_char"](11))["tables"]["starting items"]
+               if f["label"] == "Item 2")
+    chk("new catalog pointer persisted", it2 == 5128096, str(it2))
 
     # ---- Save-space rune ids: the save editor's name list follows the rune
     # DEFINITION table (file 0x4E6CD0, stride 0x46), whose record index is the
